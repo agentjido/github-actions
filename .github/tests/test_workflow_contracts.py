@@ -165,13 +165,37 @@ class WorkflowContractTest(unittest.TestCase):
                 self.assertIn("type: string", block)
                 self.assertRegex(block, r"default: [\"']ubuntu-24\.04[\"']")
                 self.assertEqual(
-                    workflow.count("runs-on: ${{ inputs.runner }}"), job_count
+                    workflow.count("runs-on: ") if workflow == TEST else workflow.count("runs-on: ${{ inputs.runner }}"), job_count
                 )
                 self.assertNotIn("runs-on: ubuntu-24.04", workflow)
 
         for job in ("quality", "test"):
             with self.subTest(nested_job=job):
                 self.assertIn("runner: ${{ inputs.runner }}", job_block(CI, job))
+
+    def test_test_runner_only_selects_the_required_test_matrix(self) -> None:
+        block = input_block(TEST, "test_runner")
+        self.assertIn("required: false", block)
+        self.assertIn("type: string", block)
+        self.assertIn("default: ''", block)
+        matrix = job_block(TEST, "test")
+        self.assertIn("inputs.test_runner != 'kiln' && inputs.test_runner", matrix)
+        self.assertIn("github.event_name == 'push'", matrix)
+        self.assertIn("github.workflow_ref == format(", matrix)
+        self.assertIn("!github.event.repository.fork", matrix)
+        self.assertIn("github.run_id, github.run_attempt, matrix.otp, matrix.elixir", matrix)
+        for job in ("resolve-test-matrix", "test", "experimental-compile"):
+            policy = job_block(TEST, job)
+            self.assertIn("contains(inputs.runner, 'kiln-ci-')", policy)
+            self.assertIn("|| inputs.runner }}", policy)
+            if job != "test":
+                self.assertNotIn("inputs.test_runner", policy)
+        self.assertIn("contains(inputs.test_runner, 'kiln-ci-')", matrix)
+        cache = (ROOT / ".github/actions/restore-mix-cache/action.yml").read_text()
+        self.assertEqual(cache.count("steps.beam-versions.outputs.scope"), 6)
+        self.assertIn('scope="$RUNNER_OS"', cache)
+        self.assertIn('CACHE_ENVIRONMENT: ${{ runner.environment }}', cache)
+        self.assertIn('GITHUB_REPOSITORY_ID', cache)
 
     def test_validation_gate_uses_exact_sha_and_read_only_permissions(self) -> None:
         for workflow in (CI, QUALITY):

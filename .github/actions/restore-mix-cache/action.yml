@@ -44,6 +44,8 @@ runs:
   steps:
     - name: Resolve Beam cache versions
       id: beam-versions
+      env:
+        CACHE_ENVIRONMENT: ${{ runner.environment }}
       shell: bash
       run: |
         set -euo pipefail
@@ -67,6 +69,17 @@ runs:
         otp_version="$(sanitize_version "$otp_version")"
         elixir_version="$(sanitize_version "$elixir_version")"
 
+        # Self-hosted machines can have a different distro and architecture
+        # from the hosted runner with the same runner.os.
+        scope="$RUNNER_OS"
+        if [ "$CACHE_ENVIRONMENT" = self-hosted ]; then
+          distro=unknown
+          if [ -r /etc/os-release ]; then
+            distro="$(. /etc/os-release && printf '%s-%s' "$ID" "${VERSION_ID:-unknown}")"
+          fi
+          scope="$scope-self-${RUNNER_ARCH}-$(sanitize_version "$distro")-${GITHUB_REPOSITORY_ID}"
+        fi
+        echo "scope=$scope" >> "$GITHUB_OUTPUT"
         echo "otp-version=$otp_version" >> "$GITHUB_OUTPUT"
         echo "elixir-version=$elixir_version" >> "$GITHUB_OUTPUT"
         echo "Using exact Beam cache versions: OTP $otp_version / Elixir $elixir_version"
@@ -77,9 +90,9 @@ runs:
         path: |
           ~/.hex
           ~/.mix
-        key: ${{ runner.os }}-beamtools-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+        key: ${{ steps.beam-versions.outputs.scope }}-beamtools-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
         restore-keys: |
-          ${{ runner.os }}-beamtools-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-
+          ${{ steps.beam-versions.outputs.scope }}-beamtools-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-
 
     - name: Restore deps and build cache
       if: ${{ inputs.restore-deps == 'true' }}
@@ -89,9 +102,9 @@ runs:
         path: |
           deps
           _build
-        key: ${{ runner.os }}-mix-${{ inputs.mix-env }}-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+        key: ${{ steps.beam-versions.outputs.scope }}-mix-${{ inputs.mix-env }}-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
         restore-keys: |
-          ${{ runner.os }}-mix-${{ inputs.mix-env }}-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-
+          ${{ steps.beam-versions.outputs.scope }}-mix-${{ inputs.mix-env }}-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-
 
     - name: Create PLT directory
       if: ${{ inputs.restore-plt == 'true' }}
@@ -104,6 +117,6 @@ runs:
       uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
       with:
         path: ${{ inputs.plt-path }}
-        key: ${{ runner.os }}-plt-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs') }}
+        key: ${{ steps.beam-versions.outputs.scope }}-plt-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-${{ hashFiles('mix.lock', 'mix.exs') }}
         restore-keys: |
-          ${{ runner.os }}-plt-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-
+          ${{ steps.beam-versions.outputs.scope }}-plt-otp${{ steps.beam-versions.outputs.otp-version }}-elixir${{ steps.beam-versions.outputs.elixir-version }}-

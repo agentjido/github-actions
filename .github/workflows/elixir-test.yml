@@ -14,6 +14,11 @@ on:
         required: false
         type: string
         default: 'ubuntu-24.04'
+      test_runner:
+        description: 'Optional matrix runner label, or kiln for a unique label per push test. Defaults to runner.'
+        required: false
+        type: string
+        default: ''
       otp_versions:
         description: 'Legacy JSON array of OTP versions for the test matrix fallback'
         required: false
@@ -76,7 +81,8 @@ on:
 jobs:
   resolve-test-matrix:
     name: Resolve Test Matrix
-    runs-on: ${{ inputs.runner }}
+    # Reserve Kiln selectors for the matrix job.
+    runs-on: ${{ contains(inputs.runner, 'kiln-ci-') && 'ubuntu-24.04' || inputs.runner }}
     timeout-minutes: 5
 
     permissions:
@@ -112,7 +118,17 @@ jobs:
   test:
     name: ${{ matrix.otp }} - ${{ matrix.elixir }}
     needs: resolve-test-matrix
-    runs-on: ${{ inputs.runner }}
+    # A caller cannot supply a literal selector for another run, even by
+    # invoking this workflow directly. The runner group pins this file.
+    runs-on: >-
+      ${{ inputs.test_runner == 'kiln' &&
+          github.event_name == 'push' && github.ref_type == 'branch' &&
+          !github.event.repository.fork &&
+          github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) &&
+          format('kiln-ci-{0}-{1}-{2}-{3}', github.run_id, github.run_attempt, matrix.otp, matrix.elixir) ||
+          contains(inputs.test_runner, 'kiln-ci-') && 'ubuntu-24.04' ||
+          inputs.test_runner != 'kiln' && inputs.test_runner ||
+          contains(inputs.runner, 'kiln-ci-') && 'ubuntu-24.04' || inputs.runner }}
     timeout-minutes: 15
 
     permissions:
@@ -186,7 +202,7 @@ jobs:
     name: Experimental Compile
     if: ${{ inputs.experimental_compile_elixir_versions != '' && inputs.experimental_compile_elixir_versions != '[]' }}
     continue-on-error: true
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ contains(inputs.runner, 'kiln-ci-') && 'ubuntu-24.04' || inputs.runner }}
     timeout-minutes: 15
 
     permissions:
