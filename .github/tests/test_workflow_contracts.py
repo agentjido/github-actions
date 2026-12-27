@@ -173,6 +173,17 @@ class WorkflowContractTest(unittest.TestCase):
             with self.subTest(nested_job=job):
                 self.assertIn("runner: ${{ inputs.runner }}", job_block(CI, job))
 
+    def test_ci_forwards_test_runner_to_the_pinned_test_workflow_only(self) -> None:
+        self.assertEqual(input_block(CI, "test_runner"), input_block(TEST, "test_runner"))
+        self.assertEqual(CI.count("inputs.test_runner"), 1)
+        caller = job_block(CI, "test")
+        self.assertIn("test_runner: ${{ inputs.test_runner }}", caller)
+        pin = re.search(r"elixir-test.yml@([0-9a-f]{40})", caller).group(1)
+        pinned = subprocess.check_output(
+            ["git", "show", f"{pin}:.github/workflows/elixir-test.yml"], cwd=ROOT, text=True
+        )
+        self.assertEqual(input_block(pinned, "test_runner"), input_block(CI, "test_runner"))
+
     def test_test_runner_only_selects_the_required_test_matrix(self) -> None:
         block = input_block(TEST, "test_runner")
         self.assertIn("required: false", block)

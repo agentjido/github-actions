@@ -11,6 +11,11 @@ on:
         required: false
         type: string
         default: "ubuntu-24.04"
+      test_runner:
+        description: 'Optional matrix runner label, or kiln for a unique label per push test. Defaults to runner.'
+        required: false
+        type: string
+        default: ''
       quality_otp_version:
         description: OTP version for the quality lane
         required: false
@@ -356,11 +361,12 @@ jobs:
       - resolve-platform
       - release-validation
       - compile
-    uses: agentjido/github-actions/.github/workflows/elixir-test.yml@6d63e9fe5a4f62f44fa9596b8171876bc5e3745b
+    uses: agentjido/github-actions/.github/workflows/elixir-test.yml@784961f78a70c6c7fd94c0b9d3a069ae4123701a
     permissions:
       contents: read
     with:
       runner: ${{ inputs.runner }}
+      test_runner: ${{ inputs.test_runner }}
       otp_versions: ${{ inputs.otp_versions }}
       elixir_versions: ${{ inputs.elixir_versions }}
       test_matrix: ${{ inputs.test_matrix }}

@@ -50,6 +50,15 @@ latest toolchains:
 
 ## Runner Selection
 
+On the Kiln review branch, use the optional `test_runner` input on
+`jido-ci.yml` to change only the required test matrix. A blank value uses
+`runner`. Matrix resolution, experimental compilation and all other jobs
+keep their current runner. The value `kiln` selects a different label for
+each run, attempt and runtime pair on a branch push from `ci.yml`. The
+`kiln-ci-` prefix is reserved. Use this option only on an approved push
+with a restricted runner group and a verified controller policy. Keep pull
+requests and merge queues on hosted runners.
+
 The three public workflows use GitHub-hosted `ubuntu-24.04` runners by default.
 Omit the optional `runner` input to use this default. Blacksmith is an explicit
 choice in each consumer workflow:

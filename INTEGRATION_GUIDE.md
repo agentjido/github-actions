@@ -22,6 +22,15 @@ release. Published exact version tags do not change.
 
 ## Runner Override
 
+On the Kiln review branch, use the optional `test_runner` input on
+`jido-ci.yml` to change only the required test matrix. A blank value uses
+`runner`. Matrix resolution, experimental compilation and all other jobs
+keep their current runner. The value `kiln` selects a different label for
+each run, attempt and runtime pair on a branch push from `ci.yml`. The
+`kiln-ci-` prefix is reserved. Use this option only on an approved push
+with a restricted runner group and a verified controller policy. Keep pull
+requests and merge queues on hosted runners.
+
 All three public workflows use GitHub-hosted `ubuntu-24.04` runners by default.
 Omit `runner` to keep that default. To opt in to Blacksmith, set
 `runner: blacksmith-2vcpu-ubuntu-2404` under `with:` in each caller job that
