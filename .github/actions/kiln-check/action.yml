@@ -1,0 +1,20 @@
+name: Kiln check
+description: Run the exact check assigned to this disposable Sprite
+inputs:
+  role:
+    description: One job name from the approved Kiln matrix
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify the assignment and run the check
+      shell: bash
+      working-directory: /home/sprite/kiln-work
+      env:
+        ROLE: ${{ inputs.role }}
+      run: |
+        set -euo pipefail
+        [[ $GITHUB_REF == refs/heads/main ]] || exit 2
+        [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == workflow_dispatch ]] || exit 2
+        [[ $ROLE =~ ^[a-z][a-z0-9-]{0,23}$ && $ROLE != base && $ROLE != ci ]] || exit 2
+        exec bash "$HOME/kiln-check" "$ROLE"
