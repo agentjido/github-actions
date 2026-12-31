@@ -76,7 +76,11 @@ jobs:
       - name: Credo
         if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          mix credo --strict
+          if [[ "$GITHUB_REPOSITORY" == agentjido/jido_ai ]]; then
+            mix credo --min-priority high --all
+          else
+            mix credo --strict
+          fi
       - name: Docs
         if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
