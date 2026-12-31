@@ -10,9 +10,7 @@ jobs:
     name: ${{ matrix.role }}
     if: >-
       github.repository == 'agentjido/jido_action' &&
-      github.workflow_ref == 'agentjido/jido_action/.github/workflows/ci.yml@refs/heads/main' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.actor_id == '84222' && github.triggering_actor == github.actor
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -26,12 +24,16 @@ jobs:
     runs-on: kiln-jido-action-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}
     timeout-minutes: 18
     env:
+      HEX_CACERTS_PATH: /.fly/run/egress/ca-bundle.pem
       MIX_ENV: ${{ matrix.env }}
       ERL_FLAGS: "+S 6:6"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Confirm exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Select preinstalled BEAM tools
         shell: bash
         env:
