@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   checks:
-    name: ${{ matrix.role }}
+    name: ${{ matrix.check_name || matrix.role }}
     if: >-
       github.repository_owner == 'agentjido' && github.repository != 'agentjido/jido_action' &&
       (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'))
