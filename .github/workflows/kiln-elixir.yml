@@ -1,0 +1,101 @@
+name: Kiln Elixir
+on:
+  workflow_call:
+    inputs:
+      prefix:
+        description: Approved connection prefix
+        type: string
+        required: true
+      credo-priority:
+        description: Minimum blocking Credo priority
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  checks:
+    name: ${{ matrix.role }}
+    if: github.repository == 'agentjido/jido_action' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '84222' && github.triggering_actor == github.actor))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {role: test-29-120, profile: test-29-120, check: test}
+          - {role: test-27-118, profile: test-27-118, check: test}
+          - {role: test-28-119, profile: test-28-119, check: test}
+          - {role: test-28-118, profile: test-28-118, check: test}
+          - {role: dialyzer, profile: quality, check: dialyzer}
+          - {role: quality, profile: quality, check: quality}
+    runs-on: "${{ inputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}"
+    timeout-minutes: 16
+    permissions: {}
+    env:
+      ROLE: ${{ matrix.role }}
+      PROFILE: ${{ matrix.profile }}
+      CREDO_PRIORITY: ${{ inputs.credo-priority }}
+      ERL_FLAGS: "+S 6:6"
+    defaults:
+      run:
+        shell: bash
+        working-directory: /home/sprite/kiln-work
+    steps:
+      - name: Verify assignment and toolchain
+        id: verify
+        run: |
+          set -euo pipefail
+          bash "$HOME/kiln-verify"
+          source "$HOME/kiln-beam/$PROFILE/env"
+          elixir --version
+      - name: Compile
+        if: matrix.check == 'test'
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix compile --warnings-as-errors
+      - name: Test
+        if: matrix.check == 'test'
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix test
+      - name: Dialyzer
+        if: matrix.check == 'dialyzer'
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          sha256sum --check "$HOME/kiln-beam/$PROFILE/plts.sha256"
+          mix dialyzer
+      - name: Format
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix format --check-formatted
+      - name: Unused dependencies
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix deps.unlock --check-unused
+      - name: Audit
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix hex.audit
+      - name: Credo
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix credo --min-priority "$CREDO_PRIORITY"
+      - name: Docs
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          mix docs --no-open -f html -f markdown
+      - name: Hex dry run
+        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        run: |
+          source "$HOME/kiln-beam/$PROFILE/env"
+          HEX_API_KEY=dry-run mix hex.publish --dry-run --yes
+      - name: Check summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          printf '### %s\n\nResult: %s\n' "$ROLE" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
