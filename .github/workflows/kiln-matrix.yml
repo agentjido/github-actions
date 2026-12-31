@@ -1,0 +1,61 @@
+name: Kiln BEAM matrix
+on:
+  workflow_call:
+    inputs:
+      checks:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.role }}
+    if: >-
+      github.repository_owner == 'agentjido' && github.repository != 'agentjido/jido_action' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.checks) }}
+    runs-on: kiln-main-${{ github.repository_id }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}
+    timeout-minutes: 45
+    env:
+      HEX_CACERTS_PATH: /.fly/run/egress/ca-bundle.pem
+      MIX_ENV: ${{ matrix.env }}
+      ERL_FLAGS: "+S 6:6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Confirm exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select preinstalled BEAM tools
+        shell: bash
+        env:
+          OTP: ${{ matrix.otp }}
+          ELIXIR: ${{ matrix.elixir }}
+        run: |
+          set -euo pipefail
+          tools="$HOME/beam/$OTP/$ELIXIR"
+          echo "$(mise where erlang@$OTP)/bin" >> "$GITHUB_PATH"
+          echo "$(mise where elixir@$ELIXIR)/bin" >> "$GITHUB_PATH"
+          echo "MIX_HOME=$tools/mix" >> "$GITHUB_ENV"
+          echo "MIX_ARCHIVES=$tools/mix/archives" >> "$GITHUB_ENV"
+          echo "HEX_HOME=$tools/hex" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies
+        id: deps
+        run: |
+          elixir --version
+          mix deps.get --check-locked
+      - name: Run repository checks
+        run: ${{ matrix.command }}
+      - name: Check summary
+        if: always()
+        env:
+          ROLE: ${{ matrix.role }}
+          RESULT: ${{ job.status }}
+        run: |
+          printf '### %s\n\nResult: %s\n' "$ROLE" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
