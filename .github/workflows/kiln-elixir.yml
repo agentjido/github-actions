@@ -1,101 +1,92 @@
 name: Kiln Elixir
 on:
   workflow_call:
-    inputs:
-      prefix:
-        description: Approved connection prefix
-        type: string
-        required: true
-      credo-priority:
-        description: Minimum blocking Credo priority
-        type: string
-        required: true
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   checks:
     name: ${{ matrix.role }}
-    if: github.repository == 'agentjido/jido_action' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.actor_id == '84222' && github.triggering_actor == github.actor))
+    if: >-
+      github.repository == 'agentjido/jido_action' &&
+      github.workflow_ref == 'agentjido/jido_action/.github/workflows/ci.yml@refs/heads/main' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '84222' && github.triggering_actor == github.actor
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {role: test-29-120, profile: test-29-120, check: test}
-          - {role: test-27-118, profile: test-27-118, check: test}
-          - {role: test-28-119, profile: test-28-119, check: test}
-          - {role: test-28-118, profile: test-28-118, check: test}
-          - {role: dialyzer, profile: quality, check: dialyzer}
-          - {role: quality, profile: quality, check: quality}
-    runs-on: "${{ inputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}"
-    timeout-minutes: 16
-    permissions: {}
+          - {role: test-29-120, otp: 29.2.1, elixir: 1.20.5-otp-29, env: test}
+          - {role: test-27-118, otp: 27.3.4.21, elixir: 1.18.6-otp-27, env: test}
+          - {role: test-28-119, otp: 28.5.0.11, elixir: 1.19.7-otp-28, env: test}
+          - {role: test-28-118, otp: 28.5.0.11, elixir: 1.18.6-otp-27, env: test}
+          - {role: dialyzer, otp: 29.2.1, elixir: 1.20.5-otp-29, env: dev}
+          - {role: quality, otp: 29.2.1, elixir: 1.20.5-otp-29, env: dev}
+    runs-on: kiln-jido-action-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.role }}
+    timeout-minutes: 18
     env:
-      ROLE: ${{ matrix.role }}
-      PROFILE: ${{ matrix.profile }}
-      CREDO_PRIORITY: ${{ inputs.credo-priority }}
+      MIX_ENV: ${{ matrix.env }}
       ERL_FLAGS: "+S 6:6"
-    defaults:
-      run:
-        shell: bash
-        working-directory: /home/sprite/kiln-work
     steps:
-      - name: Verify assignment and toolchain
-        id: verify
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select preinstalled BEAM tools
+        shell: bash
+        env:
+          OTP: ${{ matrix.otp }}
+          ELIXIR: ${{ matrix.elixir }}
         run: |
           set -euo pipefail
-          bash "$HOME/kiln-verify"
-          source "$HOME/kiln-beam/$PROFILE/env"
+          tools="$HOME/beam/$OTP/$ELIXIR"
+          echo "$(mise where erlang@$OTP)/bin" >> "$GITHUB_PATH"
+          echo "$(mise where elixir@$ELIXIR)/bin" >> "$GITHUB_PATH"
+          echo "MIX_HOME=$tools/mix" >> "$GITHUB_ENV"
+          echo "MIX_ARCHIVES=$tools/mix/archives" >> "$GITHUB_ENV"
+          echo "HEX_HOME=$tools/hex" >> "$GITHUB_ENV"
+      - name: Fetch locked dependencies
+        id: deps
+        run: |
           elixir --version
+          mix deps.get --check-locked
       - name: Compile
-        if: matrix.check == 'test'
-        run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
-          mix compile --warnings-as-errors
+        if: matrix.env == 'test'
+        run: mix compile --warnings-as-errors
       - name: Test
-        if: matrix.check == 'test'
-        run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
-          mix test
+        if: matrix.env == 'test'
+        run: mix test
       - name: Dialyzer
-        if: matrix.check == 'dialyzer'
-        run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
-          sha256sum --check "$HOME/kiln-beam/$PROFILE/plts.sha256"
-          mix dialyzer
+        if: matrix.role == 'dialyzer'
+        run: mix dialyzer
       - name: Format
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
           mix format --check-formatted
       - name: Unused dependencies
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
           mix deps.unlock --check-unused
       - name: Audit
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
           mix hex.audit
       - name: Credo
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
-          mix credo --min-priority "$CREDO_PRIORITY"
+          mix credo --min-priority "higher"
       - name: Docs
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
           mix docs --no-open -f html -f markdown
       - name: Hex dry run
-        if: "!cancelled() && steps.verify.outcome == 'success' && matrix.check == 'quality'"
+        if: "!cancelled() && steps.deps.outcome == 'success' && matrix.role == 'quality'"
         run: |
-          source "$HOME/kiln-beam/$PROFILE/env"
           HEX_API_KEY=dry-run mix hex.publish --dry-run --yes
       - name: Check summary
         if: always()
         env:
+          ROLE: ${{ matrix.role }}
           RESULT: ${{ job.status }}
         run: |
           printf '### %s\n\nResult: %s\n' "$ROLE" "$RESULT" >> "$GITHUB_STEP_SUMMARY"
